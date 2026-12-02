@@ -1,0 +1,29 @@
+{
+  "about": "Duct shop symbols for the Tool Chest. Each symbol is drawn in a unit box (0..1, y up) and placed at its real size when the page has a scale (real = inches), else at its paper size (paper = inches on the sheet). Primitives: [\"rect\", x0, y0, x1, y1, fill?], [\"line\", x0, y0, x1, y1], [\"poly\", [x, y, ...], closed?, fill?], [\"circle\", cx, cy, r, fill?], [\"text\", cx, cy, height] (draws the symbol's text). fill = \"fill\" paints with the markup's fill colour (white when none).",
+  "symbols": [
+    { "id": "supply-diffuser", "name": "Supply diffuser", "subject": "Supply diffuser", "real": [24, 24], "paper": [0.5, 0.5], "text": "",
+      "draw": [["rect", 0, 0, 1, 1, "fill"], ["line", 0, 0, 1, 1], ["line", 0, 1, 1, 0]] },
+    { "id": "return-grille", "name": "Return grille", "subject": "Return grille", "real": [24, 24], "paper": [0.5, 0.5], "text": "",
+      "draw": [["rect", 0, 0, 1, 1, "fill"], ["line", 0, 0, 1, 1]] },
+    { "id": "exhaust-grille", "name": "Exhaust grille", "subject": "Exhaust grille", "real": [12, 12], "paper": [0.35, 0.35], "text": "",
+      "draw": [["rect", 0, 0, 1, 1, "fill"], ["line", 0, 0, 1, 1], ["line", 0.25, 0, 1, 0.75], ["line", 0, 0.25, 0.75, 1]] },
+    { "id": "linear-diffuser", "name": "Linear slot diffuser", "subject": "Linear slot diffuser", "real": [48, 6], "paper": [1, 0.125], "text": "",
+      "draw": [["rect", 0, 0, 1, 1, "fill"], ["line", 0.02, 0.35, 0.98, 0.35], ["line", 0.02, 0.65, 0.98, 0.65]] },
+    { "id": "fire-damper", "name": "Fire damper (FD)", "subject": "Fire damper", "real": [12, 12], "paper": [0.4, 0.4], "text": "FD",
+      "draw": [["line", 0.05, 0.05, 0.95, 0.95], ["rect", 0.18, 0.32, 0.82, 0.68, "fill"], ["text", 0.5, 0.5, 0.26]] },
+    { "id": "smoke-damper", "name": "Smoke damper (SMD)", "subject": "Smoke damper", "real": [12, 12], "paper": [0.45, 0.45], "text": "SMD",
+      "draw": [["line", 0.05, 0.05, 0.95, 0.95], ["rect", 0.1, 0.33, 0.9, 0.67, "fill"], ["text", 0.5, 0.5, 0.22]] },
+    { "id": "volume-damper", "name": "Volume damper (VD)", "subject": "Volume damper", "real": [12, 12], "paper": [0.35, 0.35], "text": "",
+      "draw": [["line", 0.1, 0.5, 0.82, 0.5], ["circle", 0.88, 0.5, 0.08, "fill"], ["line", 0.5, 0.35, 0.5, 0.65]] },
+    { "id": "access-door", "name": "Access door (AD)", "subject": "Access door", "real": [12, 12], "paper": [0.35, 0.35], "text": "AD",
+      "draw": [["rect", 0, 0, 1, 1, "fill"], ["rect", 0.12, 0.12, 0.88, 0.88], ["text", 0.5, 0.5, 0.34]] },
+    { "id": "duct-size-tag", "name": "Duct size tag", "subject": "Duct size", "real": null, "paper": [0.7, 0.22], "text": "24x12",
+      "draw": [["poly", [0.08, 0, 0.92, 0, 1, 0.5, 0.92, 1, 0.08, 1, 0, 0.5], true, "fill"], ["text", 0.5, 0.5, 0.62]] },
+    { "id": "thermostat", "name": "Thermostat (T)", "subject": "Thermostat", "real": null, "paper": [0.25, 0.25], "text": "T",
+      "draw": [["circle", 0.5, 0.5, 0.5, "fill"], ["text", 0.5, 0.5, 0.55]] },
+    { "id": "duct-smoke-detector", "name": "Duct smoke detector (SD)", "subject": "Duct smoke detector", "real": null, "paper": [0.3, 0.3], "text": "SD",
+      "draw": [["circle", 0.5, 0.5, 0.5, "fill"], ["line", 0.15, 0.15, 0.85, 0.85], ["text", 0.5, 0.5, 0.42]] },
+    { "id": "turning-vanes", "name": "Turning vanes", "subject": "Turning vanes", "real": [12, 12], "paper": [0.35, 0.35], "text": "",
+      "draw": [["poly", [0.05, 0.25, 0.3, 0.27, 0.48, 0.38, 0.6, 0.55, 0.65, 0.8], false], ["poly", [0.25, 0.05, 0.5, 0.07, 0.68, 0.18, 0.8, 0.35, 0.85, 0.6], false], ["poly", [0.45, 0, 0.7, 0.0, 0.88, 0.1, 0.98, 0.28, 1, 0.45], false]] }
+  ]
+}

@@ -1,0 +1,6 @@
+AlmostPDF app icon (pdfcraft.svg, pdfcraft-small.svg and every file derived from them in this
+directory: pdfcraft-1024.png, pdfcraft.icns, pdfcraft.ico, hicolor/).
+
+AlmostPDF app icon: the AlmostCAD swirl, artwork of the AlmostPDF project owner, which replaced
+the upstream icon in this fork. It is not covered by the MIT OR Apache-2.0 licences of the code;
+all rights in it are reserved by its owner.

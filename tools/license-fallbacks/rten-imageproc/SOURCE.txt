@@ -1,0 +1,1 @@
+the MIT standard text; no published version of rten-imageproc ships a licence file, so the holders are those of its Cargo.toml authors (repository https://github.com/robertknight/rten)
