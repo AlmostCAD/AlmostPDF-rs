@@ -1752,7 +1752,11 @@ pub fn document_area_at(app: &mut PdfCraftApp, index: usize, rect: Rect, ui: &mu
     let mut body_out = BodyOut::default();
     let date_text = crate::date_text_for_pdf(&app.session);
     // The dynamic stamps' lines, filled in for now: the built-in ones write the default line, a custom stamp its own.
-    let by_line = app.session.stamp_line(crate::stamps_ui::DEFAULT_LINE, &app.comment_prefs.author);
+    // (a shop stamp's: the person's name and the date, as the classic AlmostPDF writes them)
+    let by_line = match tool {
+        QuickTool::ShopStamp(i) => crate::stamps_ui::shop_line(&app.session, i, &app.comment_prefs.author),
+        _ => app.session.stamp_line(crate::stamps_ui::DEFAULT_LINE, &app.comment_prefs.author),
+    };
     let custom_line = match tool {
         QuickTool::CustomStamp(i) => app
             .custom_stamps

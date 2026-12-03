@@ -1085,9 +1085,14 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
             pdfcraft_redact::clear_marks(doc, None)?;
         }
         Edit::AddLink { page, rect, action, style } => {
-            pdfcraft_annot::links::add(doc, *page, *rect, action, style)?;
+            let index = pdfcraft_annot::links::add(doc, *page, *rect, action, style)?;
+            // dated, and the classic AlmostPDF's own link
+            pdfcraft_annot::classic::date_link(doc, *page, index, &cx.meta());
         }
-        Edit::SetLink { page, index, rect, action, style } => pdfcraft_annot::links::set(doc, *page, *index, *rect, action.as_ref(), style.as_ref())?,
+        Edit::SetLink { page, index, rect, action, style } => {
+            pdfcraft_annot::links::set(doc, *page, *index, *rect, action.as_ref(), style.as_ref())?;
+            pdfcraft_annot::classic::date_link(doc, *page, *index, &cx.meta());
+        }
         Edit::DeleteLink { page, index } => pdfcraft_annot::links::delete(doc, *page, *index)?,
         Edit::RemoveLinks { pages } => {
             if pdfcraft_annot::links::remove_all(doc, pages.as_deref())? == 0 {

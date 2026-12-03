@@ -794,6 +794,7 @@ impl PdfCraftApp {
                 self.reveal_tools();
             }
             "comment.export" => self.export_data_dialog(ctx, true, false),
+            "comment.export_csv" => crate::measure_ui::export_markups_csv(self),
             "comment.summarize" => self.open_summarize(ctx),
             "edit.column_select" => self.quick_tool = crate::QuickTool::ColumnSelect,
             "edit.snapshot" => {

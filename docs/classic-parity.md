@@ -14,13 +14,14 @@ automation tools (`crates/automation`) and the hub's AI control of it (the hub's
 
 | | Ported | Partly | Missing |
 |---|---:|---:|---:|
-| Commands named in the tables below (159 of the 168: a row such as Rotate Left / Right counts once) | 131 | 17 | 11 |
-| Markup kinds the classic writes into the PDF (30) | 20 (3 before this round) | 7 (24 before) | 3 |
-| AI control actions (16) | 16 (one refusal before this round: a measurement's color) | 0 | 0 |
+| Commands named in the tables below (159 of the 168: a row such as Rotate Left / Right counts once) | 138 (131 before round 2) | 11 (17) | 10 (11) |
+| Markup kinds the classic writes into the PDF (30) | 28 (20 before round 2, 3 before round 1) | 0 (7) | 2 (3) |
+| AI control actions (16) | 16 | 0 | 0 |
 
-The biggest gaps for someone working a drawing set: markups written here other than Cloud+, deltas and symbols were
-foreign to the classic (it showed them but could not edit them), measurements took no color, and the classic's
-Dimension, Arc, shop stamps, Tool Chest and Insert Sheet Index are not here. The ordered list is at the end.
+Round 1 made the standard markups two-way and gave measurements a color. Round 2 made the rest two-way (text boxes,
+callouts, stamps, signatures, Replace Text, links, redaction marks), added the shop's stamps, Dimension and Export
+Markups (CSV). The biggest gaps left for someone working a drawing set: the Tool Chest, Insert Sheet Index and the
+classic's Compare overlay. The ordered list is at the end.
 
 ## Markups into the PDF
 
@@ -42,15 +43,18 @@ after it is changed here (`crates/annot/src/classic.rs`).
 | `m-length`, `m-polylength`, `m-area` | Line, PolyLine, Polygon with /Measure | Measure distance, perimeter, area | ported (this round) | buildLineLike, buildPolygonLike, `pdf/measure.js` |
 | `m-count` | Ink | Count | ported (this round) | buildCount |
 | `cloudplus`, `delta`, `symbol` | Polygon, Polygon, Stamp | Measure panel: Cloud+, Delta, Symbol | ported | buildCloudPlus, buildDelta, buildSymbol |
-| `text`, `callout` | FreeText | Text box, Callout | partly: drawn and edited here, foreign to the classic once written or changed here | buildText, buildCallout |
-| `stamp` | Stamp | Add a stamp | partly: the standard stamps, not the shop's (APPROVED AS NOTED, REVISE & RESUBMIT, FIELD VERIFY ... with name and date, `data/stamps.json`) | buildStamp, `ui/stamps.js` |
-| `image` (Signature) | Stamp + /JDPDF_Asset | Fill & Sign: sign | partly: foreign to the classic | buildImage |
-| `replace` | StrikeOut + text | Replace text | partly: written as a caret and strikeout pair, foreign to the classic | buildStrike |
-| `link` | Link | Add or edit links | partly: a standard link, foreign to the classic | buildLink |
+| `text`, `callout` | FreeText | Text box, Callout | ported (round 2): one the classic wrote is made this program's own before it is first changed here (border and background swap between `/C`, `/IC` and `/DA`) | buildText, buildCallout |
+| `stamp` | Stamp | Add a stamp: the shop's stamps (SHOP) and the standard ones | ported (round 2): the shop's (APPROVED AS NOTED, REVISE & RESUBMIT, FIELD VERIFY ... with name and date, its `data/stamps.json`) drawn from their JSON as the classic draws them; the standard ones carry its JSON and the classic draws them in its stamp style | buildStamp, `ui/workspace.js` stampPayload |
+| `image` (Signature) | Stamp + /JDPDF_Asset | Fill & Sign: sign | ported (round 2): a drawn or typed signature is painted into the PNG the classic keeps; a picture signature gives its own picture. A typed or picture signature on a turned page stays foreign | buildImage |
+| `replace` | StrikeOut + text | Replace text | ported (round 2): the strikeout of the caret and strikeout pair is the classic's replace with the caret's words; the caret stays foreign to the classic (it draws its own). The classic's own is drawn here from its JSON | buildStrike |
+| `link` | Link | Add or edit links | ported (round 2): a web address or a page (`/Dest`); a GoTo action, or a file link not the classic's, stays foreign | buildLink |
 | `arc` | PolyLine | none | missing | buildArc |
-| `dimension` | Line with the real length | none | missing | buildDimension |
+| `dimension` | Line with the real length | Measure panel > Dimension | ported (round 2): drawn from its JSON as the classic draws it, its length at the page's scale where it starts | buildDimension |
 | `qr` | Stamp | none | missing | buildQr |
-| `redact` | Redact | Redact text and images | partly: a standard mark, foreign to the classic | buildRedact |
+| `redact` | Redact | Redact text and images | ported (round 2): a mark over one box; one over several lines stays foreign (the classic marks one box at a time) | buildRedact |
+
+Drawn here from the classic's JSON, centred words may sit up to about a point aside and a size fitted to a box may differ
+by a few percent: the classic measures Helvetica with its kerning pairs, which this program's standard fonts don't carry.
 
 Markup properties (the classic's Properties panel, `ui/props.js`): color, fill and fill opacity, width, opacity,
 dash, line heads, font size, font color, alignment, rotation, cloud arc, lock, subject, comment, replies and review
@@ -80,17 +84,17 @@ cannot save a look per tool here (the classic keeps them in its preferences and 
 | Line, Arrow, Polyline, Rectangle, Ellipse, Polygon, Cloud | the same | ported |
 | Cloud+ | Measure panel > Cloud+ | ported |
 | Arc | none | missing |
-| Dimension | none | missing |
-| Text Box, Callout, Note | Add a text box, Add a callout, Add a sticky note | partly (text box and callout foreign to the classic) |
+| Dimension | Measure panel > Dimension | ported (round 2) |
+| Text Box, Callout, Note | Add a text box, Add a callout, Add a sticky note | ported (round 2) |
 | Strikeout, Underline, Squiggly | the same | ported |
-| Replace Text | Replace text | partly |
+| Replace Text | Replace text | ported (round 2; its caret is foreign to the classic) |
 | Revision Delta | Measure panel > Delta | ported |
-| Stamp | Add a stamp | partly: no shop stamps with name and date |
-| Signature | Fill & Sign: sign | partly |
+| Stamp | Add a stamp (the shop's stamps first, with name and date) | ported (round 2) |
+| Signature | Fill & Sign: sign | ported (round 2) |
 | QR Code | none | missing |
 | Tool Chest | none | missing (`ui/toolchest.js`: saved markups to place again, the shop's sets) |
 | Symbols | Measure panel > Symbol | ported |
-| Link | Add or edit links | partly |
+| Link | Add or edit links | ported (round 2) |
 | Snapshot | Take a snapshot | ported |
 | Compare Revisions | Compare files | partly: a report and marks, not the classic's overlay with clouds round the changes (`ui/compare.js`) |
 | Delete, Show Markups, Markups List | Delete, Hide all comments, Comments panel | ported |
@@ -108,7 +112,7 @@ cannot save a look per tool here (the classic keeps them in its preferences and 
 | Snap to Drawing | Measurement snapping | ported |
 | Length, Polylength, Area, Count | Measure distance, perimeter, area, Count | ported; color: partly before this round (fixed blue, no color from AI control) |
 | Measurements (totals by subject) | Measure panel totals | ported |
-| Export Markups (CSV) | Export measurements as CSV | partly: measurements only; the classic writes every markup (the hub's AI control writes the classic's CSV itself) |
+| Export Markups (CSV) | Export markups (CSV)… (Measure panel, command list; `comment_export_csv`) | ported (round 2): the classic's 17 columns, every markup |
 | Export Takeoff (JSON) | Export Takeoff | ported |
 
 ### PAGES (`ui/pagetools.js`, `ui/pagedialogs.js`, `ui/sheetset.js`, `ui/stamps.js`, `ui/scantools.js`, `ui/templates.js`)
@@ -165,23 +169,27 @@ takes a color now, as in the classic (`ui/automation.js` `#measure`).
 
 The order a person working a drawing set would miss them:
 
-1. **Markups made here open editable in the classic, and the classic's stay its own after a change here.** Done this
-   round for shapes, lines, clouds, ink, text markups, notes, measurements and counts. Left: text boxes and callouts
-   (fonts, rotation and the leader), stamps, signatures, Replace Text, links and redaction marks.
-2. **Measurement color.** Done this round (the measure tools' colors, AI control's `color`).
-3. **The shop's stamps** (APPROVED, APPROVED AS NOTED, REVISE & RESUBMIT, REJECTED, FIELD VERIFY, REVISED ... with the
-   name and date), written as the classic's `stamp` so each program edits the other's.
-4. **Dimension** (a dimension line with its real length in feet and inches at the page's scale).
-5. **Export Markups (CSV) of every markup** from the program itself (now only the hub's AI control writes it).
-6. **Tool Chest** (saved markups to place again).
-7. **Insert Sheet Index.**
-8. **Compare Revisions as the classic shows it** (the overlay and the clouds round what changed).
-9. **Arc.**
-10. **Highlight All Hits and the shop's Find by Pattern.**
-11. **Drawing-set templates** (New from Template, Save as Template, Insert Pages from Template).
-12. **Page Size** (resize pages to a paper size).
-13. **Text boxes, callouts and stamps per-tool default looks kept by the program** (the classic's `TOOL_DEFAULTS` and
-    its saved tool styles).
-14. **QR Code.**
-15. **Remove Blank Pages, Collate Duplex Scan, Straighten Pages as one command each.**
-16. **Save Flattened Copy as one command; Fill From CSV (a copy per row); Batch Process's steps.**
+1. **Tool Chest** (saved markups to place again, the shop's sets: `ui/toolchest.js`).
+2. **Insert Sheet Index** (a page listing every sheet's number and title, with links: `pdf/sheetindex.js`).
+3. **Compare Revisions as the classic shows it** (the overlay and the clouds round what changed).
+4. **Arc.**
+5. **Highlight All Hits and the shop's Find by Pattern.**
+6. **Drawing-set templates** (New from Template, Save as Template, Insert Pages from Template).
+7. **Page Size** (resize pages to a paper size).
+8. **Text boxes, callouts and stamps per-tool default looks kept by the program** (the classic's `TOOL_DEFAULTS` and
+   its saved tool styles).
+9. **QR Code.**
+10. **Remove Blank Pages, Collate Duplex Scan, Straighten Pages as one command each.**
+11. **Save Flattened Copy as one command; Fill From CSV (a copy per row); Batch Process's steps.**
+12. **The last pieces of two-way markups:** Replace Text's caret (the classic draws its own), a redaction mark over
+    several lines, a typed or picture signature on a turned page, and Helvetica's kerning in what is drawn from the
+    classic's JSON.
+
+Done in round 1: the standard markups two-way, measurement color. Done in round 2: the rest of the markups two-way, the
+shop's stamps, Dimension, Export Markups (CSV).
+
+Where round 2 stopped: the annotation crate's tests (classic::shop, classic::standard, the classic's golden fixtures)
+pass and the engine and automation crates build. Not yet run: clippy over the four crates, the automation and engine
+tests, the UI crate's build and tests (the stamp palette's SHOP group, the Measure panel's Dimension, Export markups
+(CSV)), a check of a file made here with the classic's own loader, and the hub's e2e. Items 1 and 2 above (Tool Chest,
+Insert Sheet Index) were not started.

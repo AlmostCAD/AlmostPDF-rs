@@ -36,6 +36,7 @@ fn main() {
         .set_icon_with_id("../../assets/app-icon/pdfcraft-document.ico", "2")
         .set_manifest(windows_manifest::WINDOWS_MANIFEST)
         .set("ProductName", "AlmostPDF")
+        .set("CompanyName", "AlmostWorks")
         .set("FileDescription", "AlmostPDF PDF workbench")
         .set("LegalCopyright", "Copyright (c) AlmostWorks and the authors of the code AlmostPDF is built on. MIT OR Apache-2.0.")
         .set("OriginalFilename", "pdfcraft.exe")

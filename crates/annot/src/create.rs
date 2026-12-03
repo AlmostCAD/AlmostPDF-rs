@@ -533,6 +533,8 @@ pub fn add_annotation(doc: &mut Document, new: &NewAnnotation, meta: &Meta) -> R
     crate::classic::standard::adopt(&mut d, &new.shape, meta);
     let r = doc.add(Object::Dict(d.clone()));
     draw_appearance(doc, r)?;
+    // a signature is the classic's picture: painted for it once it is drawn
+    crate::classic::standard::adopt_signature(doc, r, meta);
     let mut list = annots(doc, page);
     let index = list.len();
     list.push(Object::Ref(r));

@@ -113,6 +113,7 @@ const PICKERS: &[&str] = &[
     "export.rtf",
     "measure.export",
     "measure.export_takeoff",
+    "comment.export_csv",
 ];
 
 #[test]

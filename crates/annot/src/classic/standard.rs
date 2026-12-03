@@ -1,5 +1,6 @@
-//! The standard markups both programs make (shapes, lines, clouds, ink, text markups, notes, measurements and counts)
-//! kept as the classic AlmostPDF's own.
+//! The standard markups both programs make (shapes, lines, clouds, ink, text markups, notes, measurements, counts,
+//! text boxes, callouts, stamps, signatures, Replace Text, links and redaction marks) kept as the classic AlmostPDF's
+//! own.
 //!
 //! The classic draws these from its JSON (its `appearance.js`), so the JSON alone has to say everything it draws:
 //! where the markup is, its look and, for a measurement, its scale. A markup made here gets that JSON when it is made
@@ -14,9 +15,9 @@ use serde_json::{Map, Value, json};
 use super::{KEY, TYPES, hex, iso_of, text_of};
 use crate::types::{FLAG_LOCKED, Meta, Shape};
 
-/// The classic types kept here. Any other classic type (a text box, a stamp, Replace Text …) is left as the classic
-/// wrote it: changed here, the classic shows it as another program's markup.
-const KEPT: [&str; 17] = [
+/// The classic types kept here. Any other classic type is left as the classic wrote it. (The classic's own stamps,
+/// Replace Text and dimensions are drawn here from their JSON: `classic::shop`.)
+const KEPT: [&str; 24] = [
     "rect",
     "ellipse",
     "line",
@@ -34,6 +35,13 @@ const KEPT: [&str; 17] = [
     "m-polylength",
     "m-area",
     "m-count",
+    "text",
+    "callout",
+    "stamp",
+    "image",
+    "link",
+    "redact",
+    "replace",
 ];
 
 /// The classic's cloud arc when nothing says another.
@@ -93,13 +101,19 @@ fn type_of(doc: Option<&Document>, d: &Dict) -> Option<&'static str> {
         b"Ink" if it == "PCCountMarks" => "m-count",
         b"Ink" if it == "FreehandHighlight" => "highlighter",
         // a signature drawn by hand is the classic's picture, not a pen markup
-        b"Ink" if text_at(doc, d, b"Subj").as_deref() == Some("Signature") => return None,
+        b"Ink" if text_at(doc, d, b"Subj").as_deref() == Some("Signature") => "image",
         b"Ink" => "pen",
         b"Highlight" => "texthl",
-        b"StrikeOut" => "strikeout",
+        b"StrikeOut" if it != "StrikeOutTextEdit" => "strikeout",
         b"Underline" => "underline",
         b"Squiggly" => "squiggly",
         b"Text" => "note",
+        b"StrikeOut" if it == "StrikeOutTextEdit" => "replace",
+        b"FreeText" if it == "FreeTextCallout" || d.get(b"CL").is_some() => "callout",
+        b"FreeText" => "text",
+        b"Stamp" => review::stamp_type(doc, d)?,
+        b"Link" => "link",
+        b"Redact" => "redact",
         _ => return None,
     })
 }
@@ -209,8 +223,8 @@ fn common(doc: Option<&Document>, d: &Dict, kind: &str) -> (Map<String, Value>, 
     let bs = bs.as_ref().and_then(Object::as_dict);
     let width = bs.and_then(|b| b.get(b"W")).and_then(Object::as_f64).or_else(|| nums_at(doc, d, b"Border").and_then(|b| b.get(2).copied()));
     let width = width.filter(|w| w.is_finite()).unwrap_or(1.0).max(0.0);
-    // (a note and the text markups have no line width in the classic)
-    if !matches!(kind, "note" | "texthl" | "strikeout" | "underline" | "squiggly") {
+    // (a note, the text markups and a stamp drawn here have no line width in the classic)
+    if !matches!(kind, "note" | "texthl" | "strikeout" | "underline" | "squiggly" | "replace" | "stamp") {
         j.insert("width".into(), json!(r3(width)));
     }
     let dash = bs.filter(|b| b.name(b"S") == Some(b"D")).and_then(|b| b.get(b"D")).and_then(|o| nums(None, o)).filter(|v| !v.is_empty());
@@ -288,7 +302,11 @@ fn fill_fields(doc: Option<&Document>, d: &Dict, opacity: f64, was: &Map<String,
     let fill = nums_at(doc, d, b"IC").and_then(|c| <[f64; 3]>::try_from(c).ok()).map_or(Value::Null, |c| json!(hex(c)));
     j.insert("fill".into(), fill);
     let set = get(doc, d, b"ca").and_then(|o| o.as_f64()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
-    let kept = was.get("fillOpacity").and_then(Value::as_f64).filter(|v| v.is_finite());
+    // the fill's own opacity the classic kept, while the line's is the one it had: a line made lighter or darker here
+    // with no fill opacity of its own takes the fill along, as it is drawn here
+    let line_was = was.get("opacity").and_then(Value::as_f64).filter(|v| v.is_finite());
+    let kept =
+        was.get("fillOpacity").and_then(Value::as_f64).filter(|v| v.is_finite()).filter(|_| line_was.is_none_or(|o| (o - opacity).abs() < 1e-3));
     j.insert("fillOpacity".into(), json!(r3(set.or(kept).unwrap_or(opacity))));
 }
 
@@ -336,10 +354,20 @@ fn fields(doc: Option<&Document>, d: &Dict, kind: &str, was: &Map<String, Value>
             j.insert("text".into(), contents.clone());
         }
         "m-count" => count_fields(doc, d, &mut j)?,
+        "text" | "callout" => review::free_text_fields(doc, d, kind, was, &mut j)?,
+        "stamp" => review::stamp_fields(doc, d, was, &mut j)?,
+        "image" => review::image_fields(doc, d, was, &mut j)?,
+        "link" => review::link_fields(doc, d, was, &mut j)?,
+        "redact" => review::redact_fields(doc, d, &mut j)?,
+        "replace" => {
+            j.insert("quads".into(), quads(doc, d)?);
+            j.insert("text".into(), json!(was.get("text").and_then(Value::as_str).unwrap_or_default()));
+        }
         _ => return None,
     }
-    // the words of a shape are its comment; a measurement's and a count's are their reading, and a note's its text
-    if !kind.starts_with("m-") && kind != "note" {
+    // the words of a shape are its comment; a measurement's and a count's are their reading, a note's, a text box's
+    // and a callout's their text (their comment is kept), a Replace Text's its new words
+    if !kind.starts_with("m-") && !matches!(kind, "note" | "text" | "callout" | "replace") {
         j.insert("comment".into(), contents);
     }
     Some(j)
@@ -355,6 +383,10 @@ fn any_json(doc: Option<&Document>, d: &Dict) -> Option<Map<String, Value>> {
 
 /// The JSON written again for `d`, or `None` when `d` is not a markup kept here. `doc` follows values by reference.
 fn rebuilt(doc: Option<&Document>, d: &Dict) -> Option<Map<String, Value>> {
+    // a markup of the classic drawn here from its JSON keeps it in step itself (`classic::sync`)
+    if super::drawn_kind(d).is_some() {
+        return None;
+    }
     let was = any_json(doc, d)?;
     let had = was.get("type").and_then(Value::as_str).unwrap_or_default();
     if !KEPT.contains(&had) {
@@ -368,7 +400,7 @@ fn rebuilt(doc: Option<&Document>, d: &Dict) -> Option<Map<String, Value>> {
     let mut j = was.clone();
     // what another type kept no longer applies (a line that became a measurement has no heads)
     if kind != had {
-        for k in ["head0", "head1", "scale", "arc", "fill", "fillOpacity", "rect", "pts", "paths", "quads", "at", "comment"] {
+        for k in ["head0", "head1", "scale", "arc", "fill", "fillOpacity", "rect", "pts", "paths", "quads", "at", "comment", "text", "leader"] {
             j.remove(k);
         }
     }
@@ -400,6 +432,11 @@ pub(crate) fn adopt(d: &mut Dict, shape: &Shape, meta: &Meta) {
             | Shape::FreehandHighlight { .. }
             | Shape::TextMarkup { .. }
             | Shape::Note { .. }
+            | Shape::TextBox { .. }
+            | Shape::Typewriter { .. }
+            | Shape::Callout { .. }
+            | Shape::Stamp { .. }
+            | Shape::Redact { .. }
     );
     // (undated, the classic could never read it back: see `rebuilt`)
     let Some(kind) = type_of(None, d).filter(|_| kept && meta.date.is_some()) else { return };
@@ -407,7 +444,13 @@ pub(crate) fn adopt(d: &mut Dict, shape: &Shape, meta: &Meta) {
     let date = meta.date.as_deref().and_then(iso_of).map_or(Value::Null, Value::from);
     let j = json!({ "id": id, "type": kind, "created": date, "modified": date });
     d.set(KEY.to_vec(), PdfString::text(&j.to_string()));
-    resync_dict(d);
+    // (a markup the classic could not draw from what it says is left foreign to it, not given half a JSON)
+    match rebuilt(None, d) {
+        Some(j) => d.set(KEY.to_vec(), PdfString::text(&Value::Object(j).to_string())),
+        None => {
+            d.remove(KEY);
+        }
+    }
 }
 
 /// [`resync`] for a dictionary whose values are direct (an edit in progress).
@@ -419,6 +462,8 @@ pub(crate) fn resync_dict(d: &mut Dict) {
 
 /// After a change to the annotation `r`: the classic's JSON of a markup kept here is written again from it.
 pub(crate) fn resync(doc: &mut Document, r: pdfcraft_cos::ObjRef) {
+    // a Replace Text's words are its caret's
+    replace_partner_changed(doc, r);
     let d = crate::lookup::annot_dict(doc, r);
     let Some(j) = rebuilt(Some(doc), &d) else { return };
     let text = Value::Object(j).to_string();
@@ -430,5 +475,15 @@ pub(crate) fn resync(doc: &mut Document, r: pdfcraft_cos::ObjRef) {
     doc.set(r, Object::Dict(d));
 }
 
+mod review;
+mod signature;
+
+pub(crate) use review::{adopt_link, adopt_replace, own_free_text, replace_partner_changed};
+pub(crate) use signature::adopt_signature;
+
+#[cfg(test)]
+mod review_fixtures;
+#[cfg(test)]
+mod review_tests;
 #[cfg(test)]
 mod tests;

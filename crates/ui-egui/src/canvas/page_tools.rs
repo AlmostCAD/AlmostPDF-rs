@@ -230,6 +230,7 @@ pub(crate) fn tool_selects_text(tool: QuickTool, preparing: bool) -> bool {
         | QuickTool::EditText
         | QuickTool::Stamp(_)
         | QuickTool::CustomStamp(_)
+        | QuickTool::ShopStamp(_)
         | QuickTool::Link
         | QuickTool::SignArea { .. }
         | QuickTool::MarqueeZoom
@@ -401,6 +402,9 @@ pub(crate) fn page_tool<'a>(
         }
         QuickTool::Stamp(kind) => {
             Arm::Stamp(StampTool::new(StampChoice::Builtin(kind), cx.by_line.to_owned(), None, cx.author.to_owned(), map, &mut session.stamp_press))
+        }
+        QuickTool::ShopStamp(i) => {
+            Arm::Stamp(StampTool::new(StampChoice::Shop(i), cx.by_line.to_owned(), None, cx.author.to_owned(), map, &mut session.stamp_press))
         }
         QuickTool::CustomStamp(_) => match cx.custom_stamp {
             Some((stamp, line)) => Arm::Stamp(StampTool::new(

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use pdfcraft_cos::{SaveOptions, write_incremental};
 
-const CLASSIC: [(&str, &str); 17] = [
+pub(super) const CLASSIC: [(&str, &str); 17] = [
     (
         "rect",
         r#"<< /Type /Annot /Subtype /Square /Rect [ 99.25 99.25 200.75 160.75 ] /NM <FEFF006D0072006500630074> /T <FEFF0045007300740069006D00610074006F0072> /Subj <FEFF0072006500630074> /Contents <FEFF> /M (D:20261130120000Z) /CreationDate (D:20261130120000Z) /F 4 /C [ 0.878 0.125 0.106 ] /IC [ 1 0.831 0 ] /CA 1 /BS << /Type /Border /W 1.5 /S /S >> /RD [ 0.75 0.75 0.75 0.75 ] /JDPDF <FEFF007B0022006900640022003A0022006D00720065006300740022002C002200740079007000650022003A002200720065006300740022002C00220063006F006C006F00720022003A002200230065003000320030003100620022002C0022007700690064007400680022003A0031002E0035002C0022006F0070006100630069007400790022003A0031002C00220061007500740068006F00720022003A00220045007300740069006D00610074006F00720022002C0022007300750062006A0065006300740022003A002200720065006300740022002C00220063006F006D006D0065006E00740022003A00220022002C002200630072006500610074006500640022003A00220032003000320036002D00310031002D00330030005400310032003A00300030003A00300030002E003000300030005A0022002C0022006D006F0064006900660069006500640022003A00220032003000320036002D00310031002D00330030005400310032003A00300030003A00300030002E003000300030005A0022002C0022006C006F0063006B006500640022003A00660061006C00730065002C002200720065006300740022003A005B003100300030002C003100300030002C003200300030002C003100360030005D002C002200660069006C006C0022003A002200230066006600640034003000300022002C002200660069006C006C004F0070006100630069007400790022003A0030002E00320035007D> >>"#,
@@ -83,7 +83,7 @@ const CLASSIC: [(&str, &str); 17] = [
 ];
 
 /// One 612 x 792 page with `annots` as its annotations.
-fn page_with(annots: &[&str]) -> Document {
+pub(super) fn page_with(annots: &[&str]) -> Document {
     let mut objs: Vec<String> = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".into(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
@@ -108,18 +108,18 @@ fn page_with(annots: &[&str]) -> Document {
     Document::open(Arc::new(out)).expect("opens")
 }
 
-fn reopen(doc: &Document) -> Document {
+pub(super) fn reopen(doc: &Document) -> Document {
     Document::open(Arc::new(write_incremental(doc, &SaveOptions::default()).expect("writes"))).expect("reopens")
 }
 
-fn annot_at(doc: &Document, index: usize) -> Dict {
+pub(super) fn annot_at(doc: &Document, index: usize) -> Dict {
     let p = crate::lookup::page_refs(doc).expect("pages")[0];
     let r = crate::lookup::annots(doc, p)[index].as_ref().expect("an indirect annotation");
     crate::lookup::annot_dict(doc, r)
 }
 
 /// The same value, numbers to the classic's rounding.
-fn same(a: &Value, b: &Value) -> bool {
+pub(super) fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => {
             let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));

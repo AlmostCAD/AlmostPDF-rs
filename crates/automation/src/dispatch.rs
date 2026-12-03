@@ -861,6 +861,7 @@ impl Automation {
             "symbol_list" => self.symbol_list(&a)?,
             "measure_snap" => self.measurement_snap(&a)?,
             "measure_export" => self.measurement_export(&a)?,
+            "comment_export_csv" => self.markups_export(&a)?,
             "measure_count_add" => self.count_add(&a)?,
             "measure_count_list" => self.count_list(&a)?,
             "measure_takeoff" => self.takeoff_export(&a)?,

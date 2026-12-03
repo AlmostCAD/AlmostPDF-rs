@@ -240,6 +240,8 @@ impl Edit {
                 pdfcraft_annot::classic::NewKind::CloudPlus { .. } => "Add Cloud+",
                 pdfcraft_annot::classic::NewKind::Delta { .. } => "Add revision delta",
                 pdfcraft_annot::classic::NewKind::Symbol { .. } => "Add symbol",
+                pdfcraft_annot::classic::NewKind::Stamp { .. } => "Add stamp",
+                pdfcraft_annot::classic::NewKind::Dimension { .. } => "Add dimension",
             }),
             // What was measured is part of the wording too, for the same reason.
             Edit::AddMeasurement(m) => Label::of(match m.kind {

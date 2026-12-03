@@ -323,6 +323,8 @@ pub fn set_contents(doc: &mut Document, page: usize, index: usize, text: &str, m
         }
         touch(d, meta);
     })?;
+    // a Replace Text's new words are its strikeout's too, for the classic AlmostPDF
+    crate::classic::standard::replace_partner_changed(doc, r);
     if crate::classic::drawn_kind(&annot_dict(doc, r)).is_some() {
         // A Cloud+'s, a delta's or a symbol's words are drawn in its appearance.
         return draw_appearance(doc, r);
@@ -1503,6 +1505,8 @@ pub fn add_text_replacement(doc: &mut Document, replacement: TextReplacement<'_>
         d.set(b"RT".to_vec(), Object::name("Group"));
         d.remove(b"Contents");
     })?;
+    // the classic opens the strikeout as its own Replace Text, with the caret's words
+    crate::classic::standard::adopt_replace(doc, sr, replacement);
     Ok(c)
 }
 

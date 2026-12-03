@@ -20,7 +20,7 @@ impl Automation {
         Ok(self.doc(a)?.page_scale_at(page, at).map_err(failed)?.as_ref().and_then(measure::zones::inches_per_point))
     }
 
-    /// `comment_add` for a Cloud+, a revision delta or a symbol.
+    /// `comment_add` for a Cloud+, a revision delta, a symbol, one of the shop's stamps or a dimension.
     pub(crate) fn classic_add(&mut self, a: &Args, page: usize, info: &PageInfo, kind: &str) -> Result<Value> {
         let contents = a.opt_str("contents")?.map(str::to_owned);
         let at = a.nums::<2>("at")?;
@@ -58,6 +58,39 @@ impl Automation {
                     (None, None) => return Err(ToolError::InvalidArgs("delta needs `at` (its middle) or `rect`".into())),
                 };
                 NewKind::Delta { rect, text }
+            }
+            "shop_stamp" => {
+                let ids = || classic::shop_stamps().iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ");
+                let id = a.str("stamp").map_err(|_| ToolError::InvalidArgs(format!("shop_stamp needs `stamp`: one of {}", ids())))?;
+                let s =
+                    classic::shop_stamp(id).ok_or_else(|| ToolError::InvalidArgs(format!("there is no shop stamp {id:?}: use one of {}", ids())))?;
+                // the person's name in capitals and today's date (M/D/YYYY), as the classic's Stamp tool writes them
+                let name = a.opt_str("name")?.or(a.opt_str("author")?).unwrap_or(DEFAULT_AUTHOR);
+                let (y, m, d) = self.session.today();
+                let sub = s.sub_line(name, &format!("{m}/{d}/{y}"));
+                let rect = match (rect, at) {
+                    (Some(r), _) => rect_to_user(info, r),
+                    (None, Some(at)) => centred(s.size(!sub.is_empty()), at),
+                    (None, None) => return Err(ToolError::InvalidArgs("shop_stamp needs `at` (its middle) or `rect`".into())),
+                };
+                NewKind::Stamp { rect, id: s.id.clone(), sub }
+            }
+            "dimension" => {
+                let from = a.need::<2>("from", "a dimension (its first point)")?;
+                let to = a.need::<2>("to", "a dimension (its second point)")?;
+                let (from, to) = (to_user(info, from[0], from[1]), to_user(info, to[0], to[1]));
+                let l = (to[0] - from[0]).hypot(to[1] - from[1]);
+                if l < 1.0 {
+                    return Err(ToolError::InvalidArgs("a dimension needs two points apart".into()));
+                }
+                // where the dimension line goes: a point it passes through (its distance to the left of from-to)
+                let offset = at.map_or(18.0, |p| {
+                    let p = to_user(info, p[0], p[1]);
+                    ((p[0] - from[0]) * -(to[1] - from[1]) + (p[1] - from[1]) * (to[0] - from[0])) / l
+                });
+                // its length at the scale where it starts (a zone's, the page's), paper inches without one
+                let scale = self.doc(a)?.page_scale_at(page, from).map_err(failed)?.as_ref().and_then(measure::zones::classic_scale);
+                NewKind::Dimension { from, to, offset, scale }
             }
             _ => {
                 let id = a.str("symbol").map_err(|_| ToolError::InvalidArgs("symbol needs `symbol`: a symbol id from symbol_list".into()))?;

@@ -293,4 +293,12 @@ impl Automation {
         crate::write_atomic(&target, csv.as_bytes())?;
         Ok(json!({"path":target,"count":all.measurements.len() + all.counts.len(),"unsupported":all.unsupported.len(),"truncated":all.truncated}))
     }
+
+    /// `comment_export_csv`: every markup in the classic AlmostPDF's Export Markups (CSV) columns.
+    pub(crate) fn markups_export(&self, a: &Args) -> Result<Value> {
+        let (csv, count) = self.doc(a)?.markups_csv().map_err(failed)?;
+        let target = self.resolve(a.str("out")?, true)?;
+        crate::write_atomic(&target, csv.as_bytes())?;
+        Ok(json!({ "path": target, "count": count }))
+    }
 }

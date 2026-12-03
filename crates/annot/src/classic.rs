@@ -20,7 +20,12 @@
 //! JSON in step with the annotation ([`sync`]): its `modified` follows `/M`. Review statuses are kept in the JSON of
 //! any classic markup ([`set_status`]).
 
+mod csv;
+pub(crate) mod shop;
 pub(crate) mod standard;
+
+pub use csv::{COLUMNS as CSV_COLUMNS, markups_csv};
+pub use shop::{ShopStamp, dimension_text, format_length, shop_stamp, shop_stamps};
 
 use std::sync::OnceLock;
 
@@ -80,6 +85,12 @@ pub enum Kind {
     CloudPlus,
     Delta,
     Symbol,
+    /// A stamp of the classic (the shop's, with the person's name and the date).
+    Stamp,
+    /// Replace Text as the classic writes it: one strikeout drawn with its caret and the new words.
+    Replace,
+    /// A dimension: the length between two points, on a line set off from them.
+    Dimension,
 }
 
 impl Kind {
@@ -89,11 +100,24 @@ impl Kind {
             Kind::CloudPlus => "cloudplus",
             Kind::Delta => "delta",
             Kind::Symbol => "symbol",
+            Kind::Stamp => "stamp",
+            Kind::Replace => "replace",
+            Kind::Dimension => "dimension",
         }
     }
 
     fn of(name: &str) -> Option<Self> {
-        [Kind::CloudPlus, Kind::Delta, Kind::Symbol].into_iter().find(|k| k.name() == name)
+        [Kind::CloudPlus, Kind::Delta, Kind::Symbol, Kind::Stamp, Kind::Replace, Kind::Dimension].into_iter().find(|k| k.name() == name)
+    }
+
+    /// The kind of classic markup `d` is drawn here as, from its JSON's type: a stamp drawn here (`/PCStamp`) and a
+    /// Replace Text made here (a strikeout grouped with its caret, `/IT /StrikeOutTextEdit`) carry the classic's JSON
+    /// but are this program's own drawings.
+    fn of_annot(d: &Dict, j: &Map<String, Value>) -> Option<Self> {
+        let k = Kind::of(j.get("type")?.as_str()?)?;
+        let own_stamp = k == Kind::Stamp && d.get(b"PCStamp").is_some();
+        let own_replace = k == Kind::Replace && d.name(b"IT") == Some(b"StrikeOutTextEdit");
+        (!own_stamp && !own_replace).then_some(k)
     }
 }
 
@@ -171,7 +195,7 @@ fn checked(raw: &str, m: Option<&str>) -> Option<Map<String, Value>> {
 
 /// The classic markup `d` is, and that is drawn here from its JSON.
 pub fn drawn_kind(d: &Dict) -> Option<Kind> {
-    json_in(d).and_then(|j| Kind::of(j.get("type")?.as_str()?))
+    json_in(d).and_then(|j| Kind::of_annot(d, &j))
 }
 
 /// What a classic markup says of itself, for the comment lists.
@@ -185,6 +209,8 @@ pub struct ClassicMarkup {
     pub symbol: Option<String>,
     /// A Cloud+'s text box (user space).
     pub text_box: Option<[f64; 4]>,
+    /// A stamp's id (the shop's `approved-noted` …).
+    pub stamp: Option<String>,
 }
 
 /// What the classic markup `d` says of itself; `None` when the classic would take it as foreign.
@@ -193,7 +219,8 @@ pub fn classic_markup(doc: &Document, d: &Dict) -> Option<ClassicMarkup> {
     let s = |k: &str| j.get(k).and_then(Value::as_str).map(str::to_owned);
     let kind = s("type")?;
     let text_box = (kind == "cloudplus").then(|| rect_in(&j, "rect")).flatten();
-    Some(ClassicMarkup { status: s("status"), symbol: (kind == "symbol").then(|| s("symbolId")).flatten(), text_box, kind })
+    let stamp = (kind == "stamp").then(|| s("stampId")).flatten();
+    Some(ClassicMarkup { status: s("status"), symbol: (kind == "symbol").then(|| s("symbolId")).flatten(), text_box, stamp, kind })
 }
 
 // ───────────────────────────── the shop's symbols ─────────────────────────────
@@ -276,6 +303,11 @@ pub enum NewKind {
     Delta { rect: [f64; 4], text: String },
     /// The symbol `id` of the table in `rect`; `text` in place of the symbol's own words.
     Symbol { rect: [f64; 4], id: String, text: Option<String> },
+    /// The shop's stamp `id` in `rect`, its second line `sub` (the person's name and the date, the date, or none).
+    Stamp { rect: [f64; 4], id: String, sub: String },
+    /// A dimension from `from` to `to`, its line `offset` points to the left of from-to; `scale` the page's scale
+    /// there as the classic keeps it (`{ ratio, label, units, precision }`), `None` for paper inches.
+    Dimension { from: [f64; 2], to: [f64; 2], offset: f64, scale: Option<Value> },
 }
 
 /// A classic markup to add.
@@ -295,6 +327,8 @@ pub struct NewClassic {
 
 /// The classic's red.
 const RED: &str = "#e0201b";
+/// The classic's measuring blue (its lengths and dimensions).
+const BLUE: &str = "#1f6fb5";
 
 /// `#rrggbb` of a colour.
 pub fn hex(c: Rgb) -> String {
@@ -446,6 +480,41 @@ fn own_json(new: &NewClassic, j: &mut Map<String, Value>, turn: i64) -> Result<(
             j.insert("rect".into(), json!(rect.map(r3)));
             j.insert("rot".into(), json!(turn));
         }
+        NewKind::Stamp { rect, id: stamp_id, sub } => {
+            let rect = ok_rect(*rect)?;
+            let s = shop_stamp(stamp_id).ok_or_else(|| bad(&format!("there is no shop stamp {stamp_id:?}")))?;
+            j.insert("type".into(), json!("stamp"));
+            j.insert("opacity".into(), json!(1));
+            j.insert("stampId".into(), json!(s.id));
+            j.insert("text".into(), json!(s.text));
+            j.insert("sub".into(), json!(sub.trim()));
+            j.insert("color".into(), json!(new.color.map_or_else(|| s.color.clone(), hex)));
+            if let Some(w) = new.width {
+                j.insert("width".into(), json!(w));
+            }
+            if let Some(Some(f)) = new.fill {
+                j.insert("fill".into(), json!(hex(f)));
+            }
+            j.insert("rect".into(), json!(rect.map(r3)));
+            j.insert("rot".into(), json!(turn));
+            j.insert("subject".into(), json!("Stamp"));
+        }
+        NewKind::Dimension { from, to, offset, scale } => {
+            if !from.iter().chain(to).chain([offset]).all(|v| v.is_finite() && v.abs() < 1e7) || (to[0] - from[0]).hypot(to[1] - from[1]) < 1.0 {
+                return Err(bad("a dimension needs two points apart"));
+            }
+            j.insert("type".into(), json!("dimension"));
+            j.insert("color".into(), json!(new.color.map_or_else(|| BLUE.to_owned(), hex)));
+            j.insert("width".into(), json!(new.width.unwrap_or(0.75)));
+            j.insert("fontSize".into(), json!(10));
+            j.insert("ends".into(), json!("arrow"));
+            j.insert("pts".into(), json!([from[0], from[1], to[0], to[1]].map(r3)));
+            j.insert("offset".into(), json!(r3(*offset)));
+            j.insert("scale".into(), scale.clone().unwrap_or(Value::Null));
+            j.insert("text".into(), json!(""));
+            j.insert("rot".into(), json!(turn));
+            j.insert("subject".into(), json!("Dimension"));
+        }
     }
     Ok(())
 }
@@ -481,6 +550,10 @@ pub(crate) fn sync(d: &mut Dict, mut j: Map<String, Value>) {
     sync_words(d, &mut j, kind);
     sync_look(d, &mut j);
     sync_place(d, &mut j, kind);
+    if kind == Kind::Dimension {
+        // a dimension that shows its length shows the new one
+        d.set(b"Contents".to_vec(), PdfString::text(&dimension_text(&j)));
+    }
     if let Some(iso) = d.get(b"M").and_then(text_of).and_then(|m| iso_of(&m)) {
         j.insert("modified".into(), json!(iso));
     }
@@ -496,6 +569,13 @@ fn sync_words(d: &Dict, j: &mut Map<String, Value>, kind: Kind) {
             let shown = j.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_owned);
             shown.or_else(|| def.map(|s| s.name.clone())).unwrap_or_default()
         }
+        // a stamp's words are its own: its /Contents is its comment
+        Kind::Stamp => {
+            j.insert("comment".into(), json!(text));
+            return;
+        }
+        // a dimension shows its length until it is given words of its own
+        Kind::Dimension => dimension_text(j),
         _ => j.get("text").and_then(Value::as_str).unwrap_or_default().to_owned(),
     };
     if text == own {
@@ -536,6 +616,21 @@ fn sync_look(d: &Dict, j: &mut Map<String, Value>) {
 /// Where it is: a Cloud+'s points (its text box goes along when the whole of it moved), a delta's or symbol's box.
 fn sync_place(d: &Dict, j: &mut Map<String, Value>, kind: Kind) {
     let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+    if kind == Kind::Replace {
+        if let Some(q) = d.get(b"QuadPoints").and_then(nums_of).filter(|q| !q.is_empty() && q.len().is_multiple_of(8)) {
+            j.insert("quads".into(), json!(q.chunks(8).map(|c| c.iter().map(|v| r3(*v)).collect::<Vec<_>>()).collect::<Vec<_>>()));
+        }
+        return;
+    }
+    if kind == Kind::Dimension {
+        if let Some(l) = d.get(b"L").and_then(nums_of).filter(|l| l.len() == 4) {
+            j.insert("pts".into(), json!(l.iter().map(|v| r3(*v)).collect::<Vec<_>>()));
+        }
+        if let Some(ll) = d.get(b"LL").and_then(Object::as_f64).filter(|v| v.is_finite()) {
+            j.insert("offset".into(), json!(r3(-ll)));
+        }
+        return;
+    }
     if kind != Kind::CloudPlus {
         if let Some(rect) = d.get(b"Rect").and_then(nums_of).and_then(|v| <[f64; 4]>::try_from(v).ok()) {
             j.insert("rect".into(), json!(normalize(rect).map(r3)));
@@ -561,6 +656,12 @@ fn moved_by(was: &[f64], now: &[f64]) -> Option<(f64, f64)> {
     let same =
         now.len() == was.len() && now.chunks(2).zip(was.chunks(2)).all(|(a, b)| (a[0] - b[0] - dx).abs() < 1e-3 && (a[1] - b[1] - dy).abs() < 1e-3);
     same.then_some((dx, dy))
+}
+
+/// After a link (`page`, `index`) is made or changed here, dated `meta`: it carries the classic's JSON, so the classic
+/// opens it as its own link (a web address, or a page by `/Dest`), and one of the classic's own stays its own.
+pub fn date_link(doc: &mut Document, page: usize, index: usize, meta: &Meta) {
+    standard::adopt_link(doc, page, index, meta);
 }
 
 /// The classic's name for a review state, as its markup JSON keeps it.
@@ -615,14 +716,14 @@ fn opacity_in(j: &Map<String, Value>) -> f64 {
 /// The appearance of a markup drawn here, from its JSON (`None` when it can't be drawn).
 pub(crate) fn build(d: &Dict) -> Option<Stream> {
     let j = json_in(d)?;
-    Kind::of(j.get("type")?.as_str()?)?;
+    Kind::of_annot(d, &j)?;
     Some(spec_of(&j)?.form)
 }
 
 /// The `/Rect` a markup drawn here takes with its appearance.
 pub(crate) fn rect_of(d: &Dict) -> Option<[f64; 4]> {
     let j = json_in(d)?;
-    Kind::of(j.get("type")?.as_str()?)?;
+    Kind::of_annot(d, &j)?;
     Some(spec_of(&j)?.rect)
 }
 
@@ -641,6 +742,9 @@ fn spec_of(j: &Map<String, Value>) -> Option<Spec> {
         Kind::CloudPlus => cloud_plus(j),
         Kind::Delta => delta(j),
         Kind::Symbol => symbol_spec(j),
+        Kind::Stamp => shop::stamp_spec(j),
+        Kind::Replace => shop::replace_spec(j),
+        Kind::Dimension => shop::dimension_spec(j),
     }
 }
 
@@ -837,6 +941,19 @@ impl Form {
         let _ = s;
         // the run itself is written as WinAnsi bytes by `finish`, in the order the runs were drawn
         self.raw("BT").raw(format!("/{} {} Tf", if bold { "HelvB" } else { "Helv" }, n(size))).op(&[1.0, 0.0, 0.0, 1.0, x, y], "Tm");
+        self.ops.push("\u{0}".to_owned());
+        self.raw("Tj").raw("ET");
+    }
+
+    /// Text in Helvetica (`bold`: Helvetica-Bold) at `size`, placed by the text matrix `m`.
+    fn text_m(&mut self, bold: bool, size: f64, m: Matrix, s: &str) {
+        if bold {
+            self.fonts.1 = true;
+        } else {
+            self.fonts.0 = true;
+        }
+        let _ = s;
+        self.raw("BT").raw(format!("/{} {} Tf", if bold { "HelvB" } else { "Helv" }, n(size))).op(&m, "Tm");
         self.ops.push("\u{0}".to_owned());
         self.raw("Tj").raw("ET");
     }

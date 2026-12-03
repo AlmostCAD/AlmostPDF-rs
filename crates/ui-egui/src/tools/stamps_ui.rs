@@ -80,6 +80,16 @@ pub enum StampChoice {
     Builtin(StampKind),
     /// A stamp from the user's library.
     Custom(CustomStamp),
+    /// One of the shop's stamps (its index), drawn as the classic AlmostPDF draws it.
+    Shop(usize),
+}
+
+/// A shop stamp's second line for `author` today, as the classic AlmostPDF writes it: the name in capitals and the
+/// date (`M/D/YYYY`), the date, or nothing.
+pub(crate) fn shop_line(session: &pdfcraft_engine::Session, i: usize, author: &str) -> String {
+    let Some(s) = pdfcraft_engine::classic::shop_stamps().get(i) else { return String::new() };
+    let (y, m, d) = session.today();
+    s.sub_line(author, &format!("{m}/{d}/{y}"))
 }
 
 /// A press the tool owns: the page it landed on, where, and the same point in that page's user space. The page
@@ -141,6 +151,24 @@ impl<'a> StampTool<'a> {
                     style: Style::default_for(&shape),
                     shape,
                     contents: String::new(),
+                    author: self.author.clone(),
+                }))
+            }
+            StampChoice::Shop(i) => {
+                let stamp = pdfcraft_engine::classic::shop_stamps().get(*i)?;
+                let info = self.map.info.pages.get(page)?;
+                // Laid out in view space at the classic's size, so it is upright as the page is shown.
+                let [vx, vy] = info.user_to_view(user[0] as f32, user[1] as f32);
+                let [w, h] = stamp.size(!self.by_line.is_empty());
+                let a = info.view_to_user((f64::from(vx) - w / 2.0) as f32, (f64::from(vy) - h / 2.0) as f32);
+                let b = info.view_to_user((f64::from(vx) + w / 2.0) as f32, (f64::from(vy) + h / 2.0) as f32);
+                let rect = [f64::from(a[0].min(b[0])), f64::from(a[1].min(b[1])), f64::from(a[0].max(b[0])), f64::from(a[1].max(b[1]))];
+                Some(Edit::AddClassicMarkup(pdfcraft_engine::classic::NewClassic {
+                    page,
+                    kind: pdfcraft_engine::classic::NewKind::Stamp { rect, id: stamp.id.clone(), sub: self.by_line.clone() },
+                    color: None,
+                    fill: None,
+                    width: None,
                     author: self.author.clone(),
                 }))
             }

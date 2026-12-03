@@ -48,6 +48,8 @@ pub fn kind_label(a: &Annotation) -> &str {
         Some("cloudplus") => return "Cloud+",
         Some("delta") => return "Revision delta",
         Some("symbol") => return "Symbol",
+        Some("dimension") => return "Dimension",
+        Some("replace") => return "Replace text",
         _ => {}
     }
     match a.intent.as_deref() {

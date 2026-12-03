@@ -21,7 +21,8 @@ fn choosing_and_placing_stamps() {
     assert!(h.execute("comment.stamp"));
     h.run_steps(2);
     h.get_by_label("Stamps");
-    h.get_all_by_label("APPROVED").next().expect("dynamic approved").click();
+    // the shop's stamps lead the palette (its APPROVED first), then the built-in dynamic APPROVED
+    h.get_all_by_label("APPROVED").nth(1).expect("dynamic approved").click();
     h.run_steps(2);
     assert_eq!(h.state().quick_tool, QuickTool::Stamp(pdfcraft_engine::StampKind::DynApproved));
     let p = {

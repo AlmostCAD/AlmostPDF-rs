@@ -1,0 +1,83 @@
+{
+ "_note": "The shop's stamps (the classic AlmostPDF's own table, its src/data/stamps.json): color is the border and words; sub 'name+date' adds the person's name and the date, 'date' the date, '' nothing.",
+ "stamps": [
+  {
+   "id": "approved",
+   "text": "APPROVED",
+   "color": "#1f8a3b",
+   "sub": "name+date"
+  },
+  {
+   "id": "approved-noted",
+   "text": "APPROVED AS NOTED",
+   "color": "#1f6fb5",
+   "sub": "name+date"
+  },
+  {
+   "id": "revise",
+   "text": "REVISE & RESUBMIT",
+   "color": "#d17a00",
+   "sub": "name+date"
+  },
+  {
+   "id": "rejected",
+   "text": "REJECTED",
+   "color": "#c62828",
+   "sub": "name+date"
+  },
+  {
+   "id": "field-verify",
+   "text": "FIELD VERIFY",
+   "color": "#d17a00",
+   "sub": ""
+  },
+  {
+   "id": "revised",
+   "text": "REVISED",
+   "color": "#1f6fb5",
+   "sub": "date"
+  },
+  {
+   "id": "as-built",
+   "text": "AS-BUILT",
+   "color": "#5b3fa8",
+   "sub": "name+date"
+  },
+  {
+   "id": "for-review",
+   "text": "FOR REVIEW",
+   "color": "#1f6fb5",
+   "sub": "date"
+  },
+  {
+   "id": "not-for-construction",
+   "text": "NOT FOR CONSTRUCTION",
+   "color": "#c62828",
+   "sub": ""
+  },
+  {
+   "id": "void",
+   "text": "VOID",
+   "color": "#c62828",
+   "sub": ""
+  },
+  {
+   "id": "fabricated",
+   "text": "FABRICATED",
+   "color": "#1f8a3b",
+   "sub": "date"
+  },
+  {
+   "id": "installed",
+   "text": "INSTALLED",
+   "color": "#1f8a3b",
+   "sub": "date"
+  },
+  {
+   "id": "hold",
+   "text": "HOLD",
+   "color": "#c62828",
+   "sub": "date"
+  }
+ ]
+}

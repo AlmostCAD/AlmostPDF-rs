@@ -1038,10 +1038,12 @@ fn a_saved_attachment_carries_the_documents_zone() {
 }
 
 /// On the web the browser takes the export's bytes with the request (its save picker, or a download),
-/// not a path the app writes: Export Takeoff and Export measurements as CSV reach the file service's save.
+/// not a path the app writes: Export Takeoff, Export measurements as CSV and Export markups (CSV) reach the file
+/// service's save.
 #[test]
 fn the_measure_exports_save_through_the_browser_on_the_web() {
-    for (command, name) in [("measure.export_takeoff", "takeoff.json"), ("measure.export", "measurements.csv")] {
+    for (command, name) in [("measure.export_takeoff", "takeoff.json"), ("measure.export", "measurements.csv"), ("comment.export_csv", "markups.csv")]
+    {
         let mut h = rig(&[], ScriptedFiles::held().in_browser());
         let ctx_h = h.ctx.clone();
         h.state_mut().open_bytes(&ctx_h, "m.pdf", None, fixture(1)).unwrap();

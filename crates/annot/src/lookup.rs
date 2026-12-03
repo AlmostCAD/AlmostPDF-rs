@@ -178,6 +178,10 @@ pub(crate) fn annot_ref(doc: &mut Document, page: usize, index: usize) -> Result
         }
         _ => return Err(AnnotError::NoSuchAnnotation { page, index }),
     };
+    // a text box or callout of the classic AlmostPDF becomes this program's own before it is changed here
+    if let Some(own) = crate::classic::standard::own_free_text(doc, r) {
+        doc.set(r, Object::Dict(own));
+    }
     Ok((p, r))
 }
 

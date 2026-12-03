@@ -107,7 +107,7 @@ impl Args<'_> {
         <[f64; N]>::try_from(nums).map(Some).map_err(|_| wrong())
     }
 
-    fn need<const N: usize>(&self, key: &str, why: &str) -> Result<[f64; N]> {
+    pub(crate) fn need<const N: usize>(&self, key: &str, why: &str) -> Result<[f64; N]> {
         self.nums(key)?.ok_or_else(|| ToolError::InvalidArgs(format!("{why} needs `{key}`")))
     }
 
@@ -305,7 +305,7 @@ impl Automation {
         if ortho && !matches!(kind, "line" | "arrow" | "polygon" | "cloud" | "polyline") {
             return Err(ToolError::InvalidArgs("ortho applies to a line, arrow, polygon, cloud or polyline".into()));
         }
-        if matches!(kind, "cloudplus" | "delta" | "symbol") {
+        if matches!(kind, "cloudplus" | "delta" | "symbol" | "shop_stamp" | "dimension") {
             return self.classic_add(a, page, &info, kind);
         }
         let held = |last: [f64; 2], p: [f64; 2]| if ortho { pdfcraft_engine::measure::snap::ortho(last, p) } else { p };

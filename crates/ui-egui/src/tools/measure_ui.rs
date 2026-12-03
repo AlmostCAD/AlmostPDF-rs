@@ -46,6 +46,9 @@ pub enum Tool {
     Delta,
     /// A shop symbol: every click drops the panel's symbol, at its real size on a page with a scale.
     Symbol,
+    /// A dimension, as the classic AlmostPDF draws one: click the two points, then where the dimension line goes; it
+    /// shows the length between them at the page's scale.
+    Dimension,
 }
 impl Tool {
     pub fn name(self) -> &'static str {
@@ -58,6 +61,7 @@ impl Tool {
             Self::CloudPlus => "cloudplus",
             Self::Delta => "delta",
             Self::Symbol => "symbol",
+            Self::Dimension => "dimension",
         }
     }
     pub fn from_name(s: &str) -> Option<Self> {
@@ -70,12 +74,13 @@ impl Tool {
             "cloudplus" => Some(Self::CloudPlus),
             "delta" => Some(Self::Delta),
             "symbol" => Some(Self::Symbol),
+            "dimension" => Some(Self::Dimension),
             _ => None,
         }
     }
     /// A tool of the shop markups (drawn as the classic AlmostPDF draws them), not a measurement.
     fn marks(self) -> bool {
-        matches!(self, Self::CloudPlus | Self::Delta | Self::Symbol)
+        matches!(self, Self::CloudPlus | Self::Delta | Self::Symbol | Self::Dimension)
     }
     fn kind(self) -> Kind {
         match self {
@@ -683,6 +688,42 @@ impl<'a> MeasureTool<'a> {
         self.edit = Some(Edit::AddClassicMarkup(NewClassic { page, kind, color: None, fill: None, width: None, author: self.author.clone() }));
     }
 
+    /// A click of the Dimension tool: its first point, its second, then where its line goes (one undo step).
+    fn dimension_click(&mut self, page: usize, at: Point) {
+        if self.view.page != Some(page) {
+            self.view.cancel();
+            self.view.page = Some(page);
+        }
+        let [a, b] = match self.view.points.as_slice() {
+            [a, b] => [*a, *b],
+            _ => {
+                if self.view.points.last().is_none_or(|last| measure::distance(*last, at) > 1e-6) {
+                    self.view.points.push(at);
+                }
+                self.view.error = None;
+                return;
+            }
+        };
+        let l = measure::distance(a, b);
+        if l < 1.0 {
+            self.view.cancel();
+            self.view.error = Some(tl!("A dimension needs two points apart.").into());
+            return;
+        }
+        // where the line goes: its distance to the left of a-b; its length at the scale where it starts
+        let offset = ((at[0] - a[0]) * -(b[1] - a[1]) + (at[1] - a[1]) * (b[0] - a[0])) / l;
+        let scale = self.doc.page_scale_at(page, a).ok().flatten().as_ref().and_then(measure::zones::classic_scale);
+        self.view.cancel();
+        self.edit = Some(Edit::AddClassicMarkup(NewClassic {
+            page,
+            kind: NewKind::Dimension { from: a, to: b, offset, scale },
+            color: None,
+            fill: None,
+            width: None,
+            author: self.author.clone(),
+        }));
+    }
+
     /// The click that places a closed Cloud+'s words: the text box centred there, sized to the words.
     fn place_cloud_text(&mut self, page: usize, at: Point) {
         let text = self.view.cloud_text.trim().to_owned();
@@ -741,6 +782,10 @@ impl CanvasTool for MeasureTool<'_> {
         }
         if matches!(self.tool, Tool::Delta | Tool::Symbol) {
             self.drop_mark(page, point);
+            return ToolAction::Done;
+        }
+        if self.tool == Tool::Dimension {
+            self.dimension_click(page, point);
             return ToolAction::Done;
         }
         if self.tool == Tool::CloudPlus && self.view.cloud_closed {
@@ -1176,8 +1221,9 @@ fn panel_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         Entry::new(Tool::CloudPlus, tl!("Cloud+")),
         Entry::new(Tool::Delta, tl!("Delta")),
         Entry::new(Tool::Symbol, tl!("Symbol")),
+        Entry::new(Tool::Dimension, tl!("Dimension")),
     ];
-    // Two rows of two: a row of all four is wider than the panel.
+    // Rows of two: a row of all four is wider than the panel.
     let mut picked_tool = None;
     for (row, entries) in tools.chunks(2).enumerate() {
         let picked = ui
@@ -1328,6 +1374,8 @@ fn panel_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     }
     let export = Button::new(tl!("Export measurements as CSV")).show(ui).clicked();
     let export_takeoff = Button::new(tl!("Export Takeoff…")).show(ui).clicked();
+    // every markup, as the classic AlmostPDF's Export Markups (CSV) writes them
+    let export_markups = Button::new(tl!("Export markups (CSV)…")).show(ui).clicked();
     if let Some(c) = chosen {
         if fill_from(state, c) {
             state.error = None;
@@ -1370,6 +1418,9 @@ fn panel_body(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     if export_takeoff {
         export_takeoff_file(app);
     }
+    if export_markups {
+        export_markups_csv(app);
+    }
 }
 
 /// The shop markups' fields: Cloud+'s words, a delta's revision number, the symbol to place.
@@ -1387,6 +1438,14 @@ fn shop_marks_section(ui: &mut egui::Ui, state: &mut MeasureView, tool: Tool) {
             Field::new(tl!("Cloud+ words")).id_salt("shop-cloud-text").show(ui, |ui, _| {
                 TextField::new(tl!("Cloud+ words"), Bind::bound(&mut state.cloud_text)).show(ui);
             });
+        }
+        Tool::Dimension => {
+            let hint = match state.points.len() {
+                0 => tl!("Click the first point of the dimension."),
+                1 => tl!("Click the second point."),
+                _ => tl!("Click where the dimension line goes."),
+            };
+            Notice::new(Tone::Neutral, hint).lines([tl!("It shows the length at the page's scale, in feet and inches on a shop scale.")]).show(ui);
         }
         Tool::Delta => {
             Notice::new(Tone::Neutral, tl!("Click where each revision delta goes.")).show(ui);
@@ -1591,33 +1650,51 @@ pub(crate) fn command(app: &mut PdfCraftApp, id: &str) {
 fn export_csv(app: &mut PdfCraftApp) {
     let Some((_, id)) = app.active_ids() else { return };
     let result = app.session.get(id).ok_or_else(|| "no such document".to_string()).and_then(|d| d.measurements());
-    export_text(app, result.map(|listing| (measure::csv_listing(&listing), listing.unsupported.len())), false);
+    export_text(app, result.map(|listing| (measure::csv_listing(&listing), listing.unsupported.len())), Export::Measurements);
+}
+/// Export markups (CSV): every markup in the classic AlmostPDF's columns.
+pub(crate) fn export_markups_csv(app: &mut PdfCraftApp) {
+    let Some((_, id)) = app.active_ids() else { return };
+    let result = app.session.get(id).ok_or_else(|| "no such document".to_string()).and_then(|d| d.markups_csv());
+    export_text(app, result.map(|(csv, _)| (csv, 0)), Export::Markups);
+}
+/// What a text export writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Export {
+    Measurements,
+    Takeoff,
+    Markups,
 }
 /// Writes the takeoff as the classic's `jdpdf-takeoff` JSON.
 fn export_takeoff_file(app: &mut PdfCraftApp) {
     let Some((_, id)) = app.active_ids() else { return };
     let result = app.session.get(id).ok_or_else(|| "no such document".to_string()).and_then(|d| d.takeoff_json());
-    export_text(app, result.map(|(json, listing)| (json, listing.unsupported.len())), true);
+    export_text(app, result.map(|(json, listing)| (json, listing.unsupported.len())), Export::Takeoff);
 }
 /// Asks where to save `built` (the file's text and how many measurements it leaves out) and writes
 /// it: the takeoff JSON, or else the CSV.
-fn export_text(app: &mut PdfCraftApp, built: Result<(String, usize), String>, takeoff: bool) {
+fn export_text(app: &mut PdfCraftApp, built: Result<(String, usize), String>, what: Export) {
+    let (saved, downloaded) = match what {
+        Export::Measurements => (tl!("Saved measurements."), tl!("Downloaded measurements.")),
+        Export::Takeoff => (tl!("Saved takeoff."), tl!("Downloaded takeoff.")),
+        Export::Markups => (tl!("Saved markups."), tl!("Downloaded markups.")),
+    };
     match built {
         Err(e) => app.notify(&e),
         Ok((csv, unsupported)) => {
             if unsupported > 0 {
                 app.notify(crate::i18n::fmt(tl!("{n} measurements use an unsupported format and are left out."), &[("n", &unsupported.to_string())]));
             }
-            let request = if takeoff {
-                PickRequest::save("takeoff").file_name("takeoff.json").filter("JSON", &["json"])
-            } else {
-                PickRequest::save("measurements").file_name("measurements.csv").filter("CSV", &["csv"])
+            let request = match what {
+                Export::Takeoff => PickRequest::save("takeoff").file_name("takeoff.json").filter("JSON", &["json"]),
+                Export::Measurements => PickRequest::save("measurements").file_name("measurements.csv").filter("CSV", &["csv"]),
+                Export::Markups => PickRequest::save("markups").file_name("markups.csv").filter("CSV", &["csv"]),
             };
             // The browser takes the bytes with the request (a save picker, or a download), as every web save does.
             if app.host.files().browser_saves() {
                 app.save_bytes_through_host(request, csv.into_bytes(), move |app, picked| match picked {
-                    Picked::Paths(_) => app.notify(if takeoff { tl!("Saved takeoff.") } else { tl!("Saved measurements.") }),
-                    Picked::Downloaded(_) => app.notify(if takeoff { tl!("Downloaded takeoff.") } else { tl!("Downloaded measurements.") }),
+                    Picked::Paths(_) => app.notify(saved),
+                    Picked::Downloaded(_) => app.notify(downloaded),
                     Picked::Failed(e) => app.notify(e),
                     _ => {}
                 });
@@ -1627,15 +1704,8 @@ fn export_text(app: &mut PdfCraftApp, built: Result<(String, usize), String>, ta
                 let Some(path) = picked.first_path() else { return };
                 // A browser answers with a name, not a path to write: the files service hands the bytes over as a download.
                 let written = match picked {
-                    Picked::Paths(_) => craft::atomic::atomic_write(&path, csv.as_bytes())
-                        .map(|()| if takeoff { tl!("Saved takeoff.") } else { tl!("Saved measurements.") })
-                        .map_err(|e| e.to_string()),
-                    _ => app
-                        .host
-                        .files()
-                        .write(&path, csv.as_bytes(), WriteIntent::SaveAs)
-                        .map(|_| if takeoff { tl!("Downloaded takeoff.") } else { tl!("Downloaded measurements.") })
-                        .map_err(|e| e.to_string()),
+                    Picked::Paths(_) => craft::atomic::atomic_write(&path, csv.as_bytes()).map(|()| saved).map_err(|e| e.to_string()),
+                    _ => app.host.files().write(&path, csv.as_bytes(), WriteIntent::SaveAs).map(|_| downloaded).map_err(|e| e.to_string()),
                 };
                 match written {
                     Ok(done) => app.notify(done),

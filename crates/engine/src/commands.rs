@@ -191,6 +191,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("measure.snap", "Measurement snapping", None, None, Document, "ruler"),
     c("measure.export", "Export measurements as CSV", None, None, Document, "file-output"),
     c("measure.export_takeoff", "Export Takeoff…", None, None, Document, "file-output"),
+    c("comment.export_csv", "Export markups (CSV)…", None, None, Document, "file-output"),
     c("page.copy", "Copy pages", None, None, Document, "copy"),
     c("page.cut", "Cut pages", None, None, Assembly, "scissors"),
     c("page.paste", "Paste pages", None, None, Assembly, "clipboard-paste"),

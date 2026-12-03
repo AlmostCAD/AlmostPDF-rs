@@ -179,8 +179,15 @@ impl craft::behavior::ItemSource<usize> for Stamps {
     }
 }
 
-/// Add a stamp: Dynamic, Sign Here and Standard Business stamps; click one, then click on the
-/// page to place it.
+/// A stamp of the palette: one of the shop's (its index), or a built-in one in its group.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Chip {
+    Shop(usize),
+    Builtin(pdfcraft_engine::StampGroup, pdfcraft_engine::StampKind),
+}
+
+/// Add a stamp: the shop's stamps, then the Dynamic, Sign Here and Standard Business stamps; click one, then click on
+/// the page to place it.
 pub(super) fn stamp_palette(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     use pdfcraft_engine::{StampGroup, StampKind};
     // The dock's group header already names the tool and closes it; a second title here showed "Add a stamp" twice.
@@ -192,16 +199,21 @@ pub(super) fn stamp_palette(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 (StampGroup::SignHere, tl!("Sign Here")),
                 (StampGroup::StandardBusiness, tl!("Standard Business")),
             ];
-            // The kinds in group order, and the headers' keys after every tile's.
-            let mut kinds: Vec<(StampGroup, StampKind)> = Vec::new();
-            let mut groups = Vec::new();
+            // The shop's stamps first (drawn as the classic AlmostPDF draws them, with the name and date where they
+            // carry them), then the kinds in group order, and the headers' keys after every tile's.
+            let shop = pdfcraft_engine::classic::shop_stamps();
+            let mut chips: Vec<Chip> = (0..shop.len()).map(Chip::Shop).collect();
+            let mut groups = vec![TileGroup::new(1_000_000 + titles.len(), 0, shop.len(), tl!("Shop").to_uppercase())];
             for (n, (group, title)) in titles.iter().enumerate() {
-                let start = kinds.len();
-                kinds.extend(StampKind::ALL.into_iter().filter(|k| k.group() == *group).map(|k| (*group, k)));
-                groups.push(TileGroup::new(1_000_000 + n, start, kinds.len() - start, title.to_uppercase()));
+                let start = chips.len();
+                chips.extend(StampKind::ALL.into_iter().filter(|k| k.group() == *group).map(|k| Chip::Builtin(*group, k)));
+                groups.push(TileGroup::new(1_000_000 + n, start, chips.len() - start, title.to_uppercase()));
             }
             let mut selection = match app.quick_tool {
-                crate::QuickTool::Stamp(current) => kinds.iter().position(|(_, kind)| *kind == current).map(Selection::single).unwrap_or_default(),
+                crate::QuickTool::Stamp(current) => {
+                    chips.iter().position(|c| matches!(c, Chip::Builtin(_, kind) if *kind == current)).map(Selection::single).unwrap_or_default()
+                }
+                crate::QuickTool::ShopStamp(i) => chips.iter().position(|c| *c == Chip::Shop(i)).map(Selection::single).unwrap_or_default(),
                 _ => Selection::default(),
             };
             let before = selection.clone();
@@ -214,18 +226,37 @@ pub(super) fn stamp_palette(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 .select(SelectMode::Single)
                 .selection(Bind::bound(&mut selection))
                 .groups(&groups)
-                .show_items(ui, &Stamps(kinds.len()), &mut |key, _| {
-                    let Some((group, kind)) = kinds.get(*key).copied() else { return Tile::new(String::new()) };
-                    let [r, g, b] = kind.color().map(|v| (v * 255.0) as u8);
-                    let color = egui::Color32::from_rgb(r, g, b);
-                    let (label, by) = (kind.label().to_string(), tl!("By name at time, date").to_string());
-                    Tile::new(label.clone()).thumb(ThumbAspect::new(6, 1), move |cx, rect| paint_chip(cx, rect, group, &label, &by, color))
+                .show_items(ui, &Stamps(chips.len()), &mut |key, _| match chips.get(*key).copied() {
+                    Some(Chip::Builtin(group, kind)) => {
+                        let [r, g, b] = kind.color().map(|v| (v * 255.0) as u8);
+                        let color = egui::Color32::from_rgb(r, g, b);
+                        let (label, by) = (kind.label().to_string(), tl!("By name at time, date").to_string());
+                        Tile::new(label.clone()).thumb(ThumbAspect::new(6, 1), move |cx, rect| paint_chip(cx, rect, group, &label, &by, color))
+                    }
+                    Some(Chip::Shop(i)) => {
+                        let Some(stamp) = shop.get(i) else { return Tile::new(String::new()) };
+                        let hex = |k: usize| u8::from_str_radix(stamp.color.get(k..k + 2).unwrap_or("00"), 16).unwrap_or(0);
+                        let color = egui::Color32::from_rgb(hex(1), hex(3), hex(5));
+                        let by = match stamp.sub.as_str() {
+                            "name+date" => tl!("NAME  DATE").to_string(),
+                            "date" => tl!("DATE").to_string(),
+                            _ => String::new(),
+                        };
+                        let label = stamp.text.clone();
+                        // (a stamp with a second line is drawn as the dynamic ones are)
+                        let group = if by.is_empty() { StampGroup::StandardBusiness } else { StampGroup::Dynamic };
+                        Tile::new(label.clone()).thumb(ThumbAspect::new(6, 1), move |cx, rect| paint_chip(cx, rect, group, &label, &by, color))
+                    }
+                    None => Tile::new(String::new()),
                 });
             if selection != before
                 && let Some(&at) = selection.items.first()
-                && let Some((_, kind)) = kinds.get(at)
             {
-                app.quick_tool = crate::QuickTool::Stamp(*kind);
+                match chips.get(at) {
+                    Some(Chip::Builtin(_, kind)) => app.quick_tool = crate::QuickTool::Stamp(*kind),
+                    Some(Chip::Shop(i)) => app.quick_tool = crate::QuickTool::ShopStamp(*i),
+                    None => {}
+                }
             }
             crate::stamps_ui::palette_section(app, ui);
         });

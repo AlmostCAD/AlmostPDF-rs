@@ -341,6 +341,12 @@ impl PdfCraftApp {
                         }
                         QuickTool::CustomStamp(i)
                     }
+                    shop if shop.starts_with("shop-stamp-") => QuickTool::ShopStamp(
+                        pdfcraft_engine::classic::shop_stamps()
+                            .iter()
+                            .position(|s| s.id == shop["shop-stamp-".len()..])
+                            .ok_or_else(|| format!("unknown shop stamp {shop}"))?,
+                    ),
                     stamp if stamp.starts_with("stamp-") => QuickTool::Stamp(
                         pdfcraft_engine::StampKind::ALL
                             .into_iter()

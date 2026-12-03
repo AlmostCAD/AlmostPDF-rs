@@ -128,6 +128,15 @@ fn markups_made_here_are_saved_for_the_classic() {
     ok(&mut a, "measure_distance", json!({"doc":doc,"page":1,"points":[[60,560],[420,560]],"color":"#e0201b"}));
     ok(&mut a, "measure_area", json!({"doc":doc,"page":1,"points":[[300,600],[444,600],[444,708],[300,708]]}));
     ok(&mut a, "measure_count_add", json!({"doc":doc,"page":1,"points":[[500,500],[520,520]],"subject":"SD-1"}));
+    // round 2: text boxes, callouts, stamps (the shop's and the standard ones), Replace Text, redaction marks and a
+    // dimension
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"textbox","rect":[60,40,220,70],"contents":"FIELD VERIFY HEIGHT"}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"callout","rect":[300,40,460,70],"to":[250,120],"contents":"NEW 12x10 DUCT"}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"shop_stamp","stamp":"approved-noted","at":[450,200],"name":"Checker"}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"shop_stamp","stamp":"field-verify","at":[450,260]}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"stamp","stamp":"approved","at":[450,320]}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"replace","quads":[[60,470,180,470,60,482,180,482]],"contents":"14x12"}));
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"dimension","from":[60,740],"to":[420,740],"at":[240,720]}));
     ok(&mut a, "sheet_set", json!({"doc":doc,"page":1,"sheet_number":"M-301","title":"ROOF PLAN"}));
     ok(&mut a, "measure_zone_remove", json!({"doc":doc,"page":1,"name":"ENLARGED PLAN"}));
     ok(&mut a, "measure_scale", json!({"doc":doc,"page":1,"scale":"1\" = 1'-0\"","rect":[20,600,220,780],"name":"DETAIL 3"}));
@@ -162,5 +171,37 @@ fn measurements_and_counts_made_here_are_the_classics_own_in_the_colour_asked() 
     let m = ok(&mut a, "measure_list", json!({"doc":again,"page":1}));
     assert!(m["count"].as_u64().is_some_and(|n| n >= 3), "{m}");
     assert!(m["unsupported"].as_array().is_some_and(Vec::is_empty), "{m}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_shops_stamps_and_dimensions_made_here_are_the_classics_and_every_markup_exports_in_its_columns() {
+    let dir = workdir("shop");
+    let mut a = Automation::new().with_root(&dir).unwrap().with_clock(|| 1_800_000_000);
+    let doc = ok(&mut a, "doc_open", json!({"path":"classic.pdf"}))["doc"].as_u64().unwrap();
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"shop_stamp","stamp":"approved-noted","at":[450,200],"name":"Checker"}));
+    // a dimension 360 points long at 1/4" = 1'-0": 20'-0"
+    ok(&mut a, "comment_add", json!({"doc":doc,"page":1,"type":"dimension","from":[60,740],"to":[420,740],"at":[240,720]}));
+    let refused = a.call("comment_add", &json!({"doc":doc,"page":1,"type":"shop_stamp","stamp":"teapot","at":[100,100]}));
+    assert!(refused.is_err_and(|e| e.to_string().contains("approved-noted")), "the refusal names the stamps there are");
+    ok(&mut a, "doc_save", json!({"doc":doc,"path":"shop.pdf"}));
+    let again = ok(&mut a, "doc_open", json!({"path":"shop.pdf"}))["doc"].as_u64().unwrap();
+    let list = ok(&mut a, "comment_list", json!({"doc":again}));
+    let stamp = by_kind(&list, "stamp");
+    // a stamp's words are its own picture: its comment (/Contents) is empty, which the list shows as none
+    assert!(stamp["contents"].is_null(), "a new stamp has no comment: {stamp}");
+    let dim = by_kind(&list, "dimension");
+    assert_eq!(dim["contents"], "20'-0\"");
+    ok(&mut a, "comment_export_csv", json!({"doc":again,"out":"markups.csv"}));
+    let csv = std::fs::read_to_string(dir.join("markups.csv")).unwrap();
+    let mut lines = csv.trim_start_matches('\u{feff}').lines();
+    assert_eq!(
+        lines.next(),
+        Some("Page,Page label,Type,Subject,Comment,Text,Author,Created,Modified,Value,Length,Length unit,Area,Area unit,Count,Scale,Color")
+    );
+    let rows: Vec<&str> = lines.collect();
+    assert!(rows.iter().any(|r| r.contains(",Stamp,") && r.contains("APPROVED AS NOTED")), "{csv}");
+    assert!(rows.iter().any(|r| r.contains(",Dimension,")), "{csv}");
+    assert!(rows.iter().any(|r| r.contains(",Cloud+,")), "the classic's own markups the file had: {csv}");
     let _ = std::fs::remove_dir_all(dir);
 }

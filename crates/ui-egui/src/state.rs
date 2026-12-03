@@ -82,6 +82,9 @@ pub enum QuickTool {
     Stamp(pdfcraft_engine::StampKind),
     /// A custom stamp from the library (its index).
     CustomStamp(usize),
+    /// One of the shop's stamps (its index in `pdfcraft_engine::classic::shop_stamps`), drawn as the classic
+    /// AlmostPDF draws it, with the person's name and the date where it carries them.
+    ShopStamp(usize),
     /// Edit a PDF ▸ Link: draw link areas, select and edit links.
     Link,
     /// Use a certificate ▸ Digitally sign / Certify (visible): drag the signature's rectangle.

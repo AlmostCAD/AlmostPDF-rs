@@ -391,6 +391,14 @@ impl Document {
         let source = measure::takeoff::Source { file: &self.name, exported: &crate::utc_now_iso(), page_labels: &labels };
         Ok((measure::takeoff::takeoff_json(&listing, &source), listing))
     }
+    /// Export Markups (CSV): every markup in the classic AlmostPDF's columns (with a leading byte-order mark, as the
+    /// classic writes it, so spreadsheets read it as UTF-8), and how many markups.
+    pub fn markups_csv(&self) -> Result<(String, usize), String> {
+        let e = self.editor.as_ref().ok_or("the document can't be read")?;
+        let labels = self.page_labels();
+        let (csv, n) = crate::classic::markups_csv(&e.cos, &labels);
+        Ok((format!("\u{feff}{csv}"), n))
+    }
     /// The pages' labels (`M-101`), by page: empty when the file labels no pages.
     pub fn page_labels(&self) -> Vec<String> {
         let Some(e) = self.editor.as_ref() else { return Vec::new() };
